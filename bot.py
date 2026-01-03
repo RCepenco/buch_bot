@@ -58,10 +58,22 @@ def format_day(bd, workout_done: bool) -> str:
         return f"📅 {bd.iso_date}\n⏸️ Сегодня пауза. Текущий счёт: День {bd.day_number}.\n{w}"
     return f"📅 {bd.iso_date}\n✅ День {bd.day_number} — {bd.day_type}\n🧭 {short_plan(bd.day_type)}\n{w}"
 
+async def reply(update: Update, text: str):
+    """
+    update.message может быть None (например, некоторые типы апдейтов/редактированные сообщения).
+    Отвечаем безопасно: либо reply_text, либо send_message в чат.
+    """
+    if update.message:
+        await update.message.reply_text(text)
+        return
+    if update.effective_chat:
+        await update.get_bot().send_message(chat_id=update.effective_chat.id, text=text)
+
 async def cmd_start(update: Update, context: ContextTypes.DEFAULT_TYPE):
     chat_id = update.effective_chat.id
     db.add_chat(chat_id)
-    await update.message.reply_text(
+    await reply(
+        update,
         "Готово.\n"
         "Команды: /today /tomorrow /pause /unpause /workout /set_morning /set_evening /recipes /weekly /status"
     )
@@ -72,7 +84,7 @@ async def cmd_today(update: Update, context: ContextTypes.DEFAULT_TYPE):
     is_pause = db.is_pause(d)
     bd = compute_buch_day(START, d, pauses, is_pause)
     workout_done = db.get_workout(d)
-    await update.message.reply_text(format_day(bd, workout_done))
+    await reply(update, format_day(bd, workout_done))
 
 async def cmd_tomorrow(update: Update, context: ContextTypes.DEFAULT_TYPE):
     d = now_local_date(TZ) + timedelta(days=1)
@@ -80,7 +92,7 @@ async def cmd_tomorrow(update: Update, context: ContextTypes.DEFAULT_TYPE):
     is_pause = db.is_pause(d)
     bd = compute_buch_day(START, d, pauses, is_pause)
     workout_done = db.get_workout(d)
-    await update.message.reply_text("Завтра:\n" + format_day(bd, workout_done))
+    await reply(update, "Завтра:\n" + format_day(bd, workout_done))
 
 async def cmd_pause(update: Update, context: ContextTypes.DEFAULT_TYPE):
     d = now_local_date(TZ)
@@ -88,7 +100,7 @@ async def cmd_pause(update: Update, context: ContextTypes.DEFAULT_TYPE):
     pauses = db.count_pauses_between(START, d)
     bd = compute_buch_day(START, d, pauses, True)
     workout_done = db.get_workout(d)
-    await update.message.reply_text("Отметил паузу.\n" + format_day(bd, workout_done))
+    await reply(update, "Отметил паузу.\n" + format_day(bd, workout_done))
 
 async def cmd_unpause(update: Update, context: ContextTypes.DEFAULT_TYPE):
     d = now_local_date(TZ)
@@ -96,7 +108,7 @@ async def cmd_unpause(update: Update, context: ContextTypes.DEFAULT_TYPE):
     pauses = db.count_pauses_between(START, d)
     bd = compute_buch_day(START, d, pauses, db.is_pause(d))
     workout_done = db.get_workout(d)
-    await update.message.reply_text("Пауза снята.\n" + format_day(bd, workout_done))
+    await reply(update, "Пауза снята.\n" + format_day(bd, workout_done))
 
 # /workout done | /workout undo | /workout status
 async def cmd_workout(update: Update, context: ContextTypes.DEFAULT_TYPE):
@@ -105,15 +117,16 @@ async def cmd_workout(update: Update, context: ContextTypes.DEFAULT_TYPE):
 
     if arg in ("done", "yes", "1"):
         db.set_workout(d, True)
-        await update.message.reply_text("Ок, отметил тренировку за сегодня. ✅")
+        await reply(update, "Ок, отметил тренировку за сегодня. ✅")
         return
     if arg in ("undo", "no", "0", "clear"):
         db.set_workout(d, False)
-        await update.message.reply_text("Ок, снял отметку тренировки за сегодня.")
+        await reply(update, "Ок, снял отметку тренировки за сегодня.")
         return
 
     current = db.get_workout(d)
-    await update.message.reply_text(
+    await reply(
+        update,
         "Сегодня тренировка: " + ("отмечена ✅" if current else "не отмечена ❌") +
         "\nИспользуй: /workout done или /workout undo"
     )
@@ -121,28 +134,28 @@ async def cmd_workout(update: Update, context: ContextTypes.DEFAULT_TYPE):
 # /set_morning 08:45
 async def cmd_set_morning(update: Update, context: ContextTypes.DEFAULT_TYPE):
     if not context.args:
-        await update.message.reply_text("Формат: /set_morning HH:MM (например /set_morning 08:45)")
+        await reply(update, "Формат: /set_morning HH:MM (например /set_morning 08:45)")
         return
     t = context.args[0].strip()
     try:
         set_time_setting(K_MORNING, t)
         reschedule_jobs()
-        await update.message.reply_text(f"Утреннее уведомление теперь в {t}.")
+        await reply(update, f"Утреннее уведомление теперь в {t}.")
     except Exception:
-        await update.message.reply_text("Не понял время. Формат: HH:MM (например 08:45)")
+        await reply(update, "Не понял время. Формат: HH:MM (например 08:45)")
 
 # /set_evening 22:10
 async def cmd_set_evening(update: Update, context: ContextTypes.DEFAULT_TYPE):
     if not context.args:
-        await update.message.reply_text("Формат: /set_evening HH:MM (например /set_evening 22:10)")
+        await reply(update, "Формат: /set_evening HH:MM (например /set_evening 22:10)")
         return
     t = context.args[0].strip()
     try:
         set_time_setting(K_EVENING, t)
         reschedule_jobs()
-        await update.message.reply_text(f"Вечернее уведомление теперь в {t}.")
+        await reply(update, f"Вечернее уведомление теперь в {t}.")
     except Exception:
-        await update.message.reply_text("Не понял время. Формат: HH:MM (например 22:10)")
+        await reply(update, "Не понял время. Формат: HH:MM (например 22:10)")
 
 # /recipes [today|tomorrow|protein|carb|moderate]
 async def cmd_recipes(update: Update, context: ContextTypes.DEFAULT_TYPE):
@@ -157,11 +170,11 @@ async def cmd_recipes(update: Update, context: ContextTypes.DEFAULT_TYPE):
 
     if q in ("today", "сегодня"):
         dt = type_for_offset(0)
-        await update.message.reply_text(recipes_for(dt))
+        await reply(update, recipes_for(dt))
         return
     if q in ("tomorrow", "завтра"):
         dt = type_for_offset(1)
-        await update.message.reply_text(recipes_for(dt))
+        await reply(update, recipes_for(dt))
         return
 
     mapping = {
@@ -174,9 +187,9 @@ async def cmd_recipes(update: Update, context: ContextTypes.DEFAULT_TYPE):
     }
     dt = mapping.get(q)
     if not dt:
-        await update.message.reply_text("Примеры: /recipes, /recipes tomorrow, /recipes protein, /recipes carb, /recipes moderate")
+        await reply(update, "Примеры: /recipes, /recipes tomorrow, /recipes protein, /recipes carb, /recipes moderate")
         return
-    await update.message.reply_text(recipes_for(dt))
+    await reply(update, recipes_for(dt))
 
 def weekly_summary_text(end_date):
     start_7 = end_date - timedelta(days=6)
@@ -208,7 +221,7 @@ def weekly_summary_text(end_date):
 
 async def cmd_weekly(update: Update, context: ContextTypes.DEFAULT_TYPE):
     d = now_local_date(TZ)
-    await update.message.reply_text(weekly_summary_text(d))
+    await reply(update, weekly_summary_text(d))
 
 async def cmd_status(update: Update, context: ContextTypes.DEFAULT_TYPE):
     d = now_local_date(TZ)
@@ -219,7 +232,8 @@ async def cmd_status(update: Update, context: ContextTypes.DEFAULT_TYPE):
     weekly_time = get_time_setting(K_WEEKLY_TIME, WEEKLY_SUMMARY_TIME)
     weekly_dow = db.get_setting(K_WEEKLY_DOW) or WEEKLY_SUMMARY_DOW
 
-    await update.message.reply_text(
+    await reply(
+        update,
         f"Старт: {START_DATE}\nTZ: {TZ}\n"
         f"Утро: {morning}\nВечер: {evening}\n"
         f"Сводка: {weekly_dow} {weekly_time}\n"
@@ -281,7 +295,6 @@ scheduler: AsyncIOScheduler = None
 
 def reschedule_jobs():
     global scheduler
-    
 
     morning = get_time_setting(K_MORNING, MORNING_TIME)
     evening = get_time_setting(K_EVENING, EVENING_TIME)
