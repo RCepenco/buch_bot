@@ -1,0 +1,5 @@
+.env
+.venv/
+buch.db
+__pycache__/
+*.pyc
